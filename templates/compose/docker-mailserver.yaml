@@ -1,0 +1,45 @@
+# documentation: https://docker-mailserver.github.io/docker-mailserver/latest/
+# slogan: Production-ready fullstack but simple mail server (SMTP, IMAP, anti-spam, anti-virus) built on Postfix and Dovecot.
+# category: email
+# tags: mail,email,smtp,imap,mailserver,postfix,dovecot,self-hosted
+# logo: svgs/docker-mailserver.svg
+
+services:
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:15
+    environment:
+      # Point this at a domain you control with valid MX / SPF / DKIM / DMARC / PTR records.
+      - SERVICE_FQDN_MAILSERVER
+      - OVERRIDE_HOSTNAME=${SERVICE_FQDN_MAILSERVER}
+      - POSTMASTER_ADDRESS=${POSTMASTER_ADDRESS:-}
+      - TZ=${TZ:-UTC}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - SSL_TYPE=${SSL_TYPE:-}
+      - PERMIT_DOCKER=${PERMIT_DOCKER:-none}
+      - ENABLE_FAIL2BAN=${ENABLE_FAIL2BAN:-1}
+      - ENABLE_RSPAMD=${ENABLE_RSPAMD:-1}
+      # ClamAV is off by default because it needs roughly 1 GB of extra RAM.
+      - ENABLE_CLAMAV=${ENABLE_CLAMAV:-0}
+    ports:
+      - "25:25"
+      - "143:143"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+    volumes:
+      - mailserver-data:/var/mail
+      - mailserver-state:/var/mail-state
+      - mailserver-logs:/var/log/mail
+      # Accounts, aliases and DKIM keys live here. Manage with: docker exec -it <container> setup
+      - mailserver-config:/tmp/docker-mailserver
+      - /etc/localtime:/etc/localtime:ro
+    cap_add:
+      # Required by fail2ban.
+      - NET_ADMIN
+    healthcheck:
+      test: "ss --listening --tcp | grep -P 'LISTEN.+:smtp' || exit 1"
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: 1m
